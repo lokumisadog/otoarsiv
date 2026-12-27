@@ -37,6 +37,13 @@ def build_catalog():
                 gid = gen["id"]
                 record = read(f"gen/{gid}")
                 assert record["brand"]["id"] == item["id"] and record["model"]["id"] == m["id"]
+                # Aynı kasa için birden fazla gövde veya kapı düzeni kaydedilmiş olabilir.
+                for field, label in (("body", "Kasa tipi"), ("doors", "Kapı")):
+                    options = {v.strip() for specs in record["specs"].values()
+                               for section, pairs in specs if section == "Genel bilgiler"
+                               for k, v in pairs if k == label and v.strip() not in {"", "—", "N/A"}}
+                    if options:
+                        gen[field] = ", ".join(sorted(options))
                 rows = []
                 for e in record["engines"]:
                     gears = [[t["id"], t["n"], t["d"], t["y"], t["title"]] for t in e["t"]]

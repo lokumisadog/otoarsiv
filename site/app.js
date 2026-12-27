@@ -72,10 +72,18 @@ let catalog,
 let view = localStorage.getItem("catalogView") || "grid";
 const sorts = {},
   expanded = new Set();
-const kinds = { brand: "Marka", model: "Model", gen: "Nesil", engine: "Motor", gear: "Versiyon" };
+const kinds = {
+  brand: "Marka",
+  model: "Model",
+  family: "Nesil",
+  gen: "Kasa",
+  engine: "Motor",
+  gear: "Versiyon",
+};
 const folders = {
   brand: "Modeller",
-  model: "Nesiller",
+  model: "Nesiller ve kasalar",
+  family: "Kasa seçenekleri",
   gen: "Motor seçenekleri",
   engine: "Şanzıman seçenekleri",
 };
@@ -107,6 +115,53 @@ function node(data, parent, kind, path, subtitle, img) {
   return item;
 }
 const photo = (id) => (id ? "img/gen/" + id + ".jpg" : "");
+function bodyTitle(g, family) {
+  // Preserve distinctive body names, market, chassis code and facelift date.
+  const modelName = family.parent.data.n;
+  const local = g.n.startsWith(modelName + " ") ? g.n.slice(modelName.length).trim() : g.n;
+  const number = family.data.n.slice(modelName.length + 1);
+  let label = local
+    .replace(bodyBeforeNumber, (match, n) =>
+      n === number ? match.slice(0, match.lastIndexOf(n)).replace(/^(mk|mark) $/i, "") : match,
+    )
+    .replace(/[(,)]/g, " ")
+    .replace(/\b([2-5])(?:-doors?| doors?|D|dr)\b/gi, "$1 kapı")
+    .replace(/facelift\s*(\d{4})/gi, "$1 makyajı")
+    .replace(/phase\b/gi, "Faz")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (label.startsWith(number + " ") || label === number) label = label.slice(number.length).trim();
+  const body = g.body && g.body !== "—" ? g.body : "";
+  if (!label || /^(?:\d kapı|\d{4} makyajı|Faz\b|[A-Z]{1,2}\d+\b)/.test(label)) label = join(body, label);
+  label = label.replace(/([^· ]) (\d{4} makyajı)/, "$1 · $2");
+  if (g.doors && !/kapı/.test(label) && /^\d$/.test(g.doors)) label = join(label, g.doors + " kapı");
+  return nameTR(label || g.n);
+}
+const familyQueries = new Map();
+function addFamilySearch(b, family) {
+  const names = new Set([family.name]);
+  const numeral = family.name.split(" ").at(-1);
+  const index = romanNesil.indexOf(numeral);
+  if (index >= 0) {
+    const model = family.parent.name;
+    names.add(model + " " + (index + 1));
+    names.add(model + " mk" + (index + 1));
+  }
+  const prefixes = ["", b.n + " "];
+  if (b.n === "Volkswagen") prefixes.push("vw ");
+  for (const prefix of prefixes)
+    for (const name of names) {
+      const key = norm(prefix + name);
+      if (!familyQueries.has(key)) familyQueries.set(key, []);
+      familyQueries.get(key).push(family);
+    }
+}
+function makeGeneration(g, parent) {
+  const item = node(g, parent, "gen", "#/g/" + g.id, join(year(g.y), g.e + " motor"), photo(g.img && g.id));
+  if (parent.kind === "family") item.name = bodyTitle(g, parent);
+  else if (g.body && g.body !== "—") item.subtitle = join(g.body, item.subtitle);
+  return item;
+}
 function initCatalog(data) {
   catalog = data;
   let models = 0;
@@ -122,17 +177,30 @@ function initCatalog(data) {
     brand.rank = featured.includes(b.n) ? featured.indexOf(b.n) : featured.length;
     brand.children = b.models.map((m) => {
       models++;
+      const families = groupGenerations(b, m);
       const model = node(
         m,
         brand,
         "model",
         brand.path + "/m/" + m.id,
-        join(year(m.y), m.gens + " nesil", m.total + " versiyon"),
+        join(year(m.y), m.g.length + " kasa kaydı", m.total + " versiyon"),
         photo(m.img),
       );
-      model.children = m.g.map((g) =>
-        node(g, model, "gen", "#/g/" + g.id, join(year(g.y), g.e + " motor"), photo(g.img && g.id)),
-      );
+      model.children = families.map((f) => {
+        if (f.variants.length === 1) return makeGeneration(f.variants[0], model);
+        const cover = f.variants.find((g) => g.img && g.n === f.n) || f.variants.find((g) => g.img);
+        const family = node(
+          f,
+          model,
+          "family",
+          model.path + "/f/" + f.id,
+          join(year(f.y), f.variants.length + " kasa seçeneği"),
+          photo(cover?.id),
+        );
+        family.children = f.variants.map((g) => makeGeneration(g, family));
+        addFamilySearch(b, family);
+        return family;
+      });
       return model;
     });
     return brand;
@@ -149,7 +217,23 @@ function initCatalog(data) {
 }
 function engineNode(g, i, e) {
   const item = node(e, g, "engine", g.path + "/e/" + i, join(e.code, e.fuel, e.t.length + " şanzıman"), "");
-  item.children = e.t.map((t) => node(t, item, "gear", item.path + "/t/" + t.id, join(t.d, year(t.y)), ""));
+  item.children = e.t.map((t) => {
+    const gear = node(t, item, "gear", item.path + "/t/" + t.id, join(t.d, year(t.y)), "");
+    for (const id of t.aliases || []) {
+      const oldPath = item.path + "/t/" + id;
+      nodes.set(oldPath, gear);
+      const replace = (key, paths) => {
+        if (!paths.includes(oldPath)) return paths;
+        const updated = [...new Set(paths.map((p) => (p === oldPath ? gear.path : p)))];
+        save(key, updated);
+        return updated;
+      };
+      favorites = replace("favorites", favorites);
+      compare = replace("compare", compare);
+      recent = replace("recent", recent);
+    }
+    return gear;
+  });
   return item;
 }
 async function resolve(path) {
@@ -175,8 +259,10 @@ function chain(item) {
   return list;
 }
 function fullName(item) {
-  const [b, m, g, e, t] = chain(item);
-  return [b.name, g?.name || m?.name, e?.name, t?.name].filter(Boolean).join(" ");
+  const { brand, model, family, gen, engine, gear } = Object.fromEntries(chain(item).map((x) => [x.kind, x]));
+  return [brand.name, gen ? nameTR(gen.data.n) : family?.name || model?.name, engine?.name, gear?.name]
+    .filter(Boolean)
+    .join(" ");
 }
 function toast(message) {
   clearTimeout(toastTimeout);
@@ -199,7 +285,7 @@ function drawTree() {
     const expandable = item.kind !== "gen";
     return `<div class="branch"><div class="tree-row ${selected.includes(item) ? "active" : ""}">
     ${expandable ? `<button aria-label="${esc(item.name)} klasörü" aria-expanded="${open}" data-expand="${item.path}">${icon("right")}</button>` : "<span></span>"}
-    <a href="${item.path}">${icon("folder")}<span>${esc(item.name)}</span>${item.kind === "brand" ? `<small>${item.children.length}</small>` : ""}</a></div>
+    <a href="${item.path}" title="${esc(item.name)}">${icon("folder")}<span>${esc(item.name)}</span>${item.kind === "brand" ? `<small>${item.children.length}</small>` : ""}</a></div>
     ${open && expandable ? `<div class="nest">${item.children.map(branch).join("")}</div>` : ""}</div>`;
   }
   tree.innerHTML =
@@ -364,7 +450,10 @@ async function render() {
     if (item) {
       recent = [item.path, ...recent.filter((x) => x !== item.path)].slice(0, 40);
       save("recent", recent);
-      for (const ancestor of chain(item).slice(0, 2)) expanded.add(ancestor.path);
+      for (const ancestor of chain(item)) {
+        if (ancestor.kind === "gen") break;
+        expanded.add(ancestor.path);
+      }
     }
     if (previous?.item || item) drawTree();
     if (item && !$("#brand-query").value) $$("#tree .active").at(-1)?.scrollIntoView({ block: "center" });
@@ -373,14 +462,18 @@ async function render() {
     if (level === "search") return runSearch();
     if (level === "compare") {
       const versions = await Promise.all(compare.map(resolve));
-      if (id === token) drawComparison(versions.filter(Boolean));
+      if (id === token) {
+        updateCounts();
+        drawComparison([...new Set(versions.filter(Boolean))]);
+      }
       return;
     }
     if (item?.kind === "gear") return renderDetail(item);
     if (level === "favorites" || level === "recent") {
       const rows = await Promise.all((level === "favorites" ? favorites : recent).map(resolve));
       if (id !== token) return;
-      current.rows = rows.filter(Boolean);
+      current.rows = [...new Set(rows.filter(Boolean))];
+      updateCounts();
     } else if (item) current.rows = item.children;
     else
       current.rows = brands.filter(
@@ -419,8 +512,26 @@ function startWorker() {
   };
 }
 function runSearch() {
+  // Route an exact generation search to its folder. Restrict longer queries
+  // to that generation before matching body names and powertrains.
+  let scope;
+  const tokens = norm(current.query.trim()).split(/\s+/);
+  for (let i = tokens.length; i > 1; i--) {
+    const families = familyQueries.get(tokens.slice(0, i).join(" "));
+    if (!families) continue;
+    if (i === tokens.length) {
+      current.rows = families;
+      drawList();
+      return;
+    }
+    scope = {
+      ids: families.flatMap((f) => f.data.variants.map((g) => g.id)),
+      rest: tokens.slice(i).join(" "),
+    };
+    break;
+  }
   startWorker();
-  worker.postMessage({ query: current.query, limit: current.limit, token });
+  worker.postMessage({ query: current.query, scope, limit: current.limit, token });
 }
 search.onfocus = () => {
   startWorker();
@@ -462,7 +573,7 @@ function listHeader(count) {
     ? ["featured", "az", "za", "size"]
     : !item
       ? []
-      : ["default", "az", "za", ...(item.kind === "brand" || item.kind === "model" ? ["latest"] : [])];
+      : ["default", "az", "za", ...(["brand", "model", "family"].includes(item.kind) ? ["latest"] : [])];
   const title = isRoot ? "Tüm Markalar" : item ? item.name : pages[level];
   const key = item?.kind || level;
   const sort = sorts[key] || options[0];
@@ -497,9 +608,9 @@ function listHeader(count) {
   return { listView, sort };
 }
 function thumb(x) {
-  const src = x.img || (current?.level === "search" && chain(x)[2]?.img);
+  const src = x.img || (current?.level === "search" && chain(x).find((a) => a.kind === "gen")?.img);
   const kind = x.kind;
-  return `<span class="thumb ${kind}">${src ? `<img loading="lazy" src="${src}" alt="" class="img-${x.data.id}">` : icon(kind === "brand" ? "folder" : kind === "gen" || kind === "model" ? "car" : kind)}</span>`;
+  return `<span class="thumb ${kind}">${src ? `<img loading="lazy" src="${src}" alt="" class="img-${x.data.id}">` : icon(kind === "brand" ? "folder" : ["model", "family", "gen"].includes(kind) ? "car" : kind)}</span>`;
 }
 function entry(x, mixed) {
   const name = mixed ? fullName(x) : x.name;
@@ -520,7 +631,9 @@ function drawList() {
   const terms = norm($("#filter").value.trim()).split(/\s+/).filter(Boolean);
   const rows = terms.length
     ? current.rows.filter((x) => {
-        const text = norm(join(item ? x.name : fullName(x), x.data.n, x.subtitle));
+        const members =
+          x.kind === "family" ? x.children.map((c) => join(c.name, c.data.n, c.data.body)).join(" ") : "";
+        const text = norm(join(item ? x.name : fullName(x), x.data.n, x.data.body, x.subtitle, members));
         return terms.every((t) => text.includes(t));
       })
     : current.rows;
@@ -642,13 +755,15 @@ function versionInfo(item) {
   const specs = g.specs[t.id] || [],
     issues = issuesFor(g, t.id),
     notes = notesFor(g, t.id);
+  const namedPower = t.title.match(/\((\d+) (?:Hp|HP|bg)\)/);
+  const differentPower = namedPower && e.hp && Number(namedPower[1]) !== e.hp;
   const facts = [
     ["Motor kodu", e.code],
-    ["Güç", e.hp ? e.hp + " bg" : null],
+    ["Güç", differentPower ? "Kaynak değerleri farklı" : e.hp ? e.hp + " bg" : null],
     ["Yakıt", e.fuel],
     ["Şanzıman", t.n],
     ["Çekiş", t.d],
-    ["Üretim", year(t.y)],
+    ["Üretim", t.review?.reversed_years ? "Kaynak tarihleri çelişkili" : year(t.y)],
   ];
   return { g, e, t, specs, issues, notes, facts };
 }

@@ -9,6 +9,7 @@ const normalize = (s) =>
     .replaceAll("ı", "i")
     .replace(/(\d),(\d)/g, "$1.$2")
     .replace(/[-/()_]+/g, " ")
+    .replace(/\b([2-5])\s*(?:doors?|kapi(?:li)?)\b/g, "$1kapi")
     .replace(/\b(\d)\s+(serisi|series)\b/g, "$1series")
     .replace(/\b([a-z])\s+(sinifi|class)\b/g, "$1class")
     .trim();
@@ -37,7 +38,11 @@ async function prepare() {
         }));
         return {
           id: g.id,
-          text: normalize(g.n),
+          text: normalize(
+            [g.n, g.body, g.doors && g.doors + " kapı", /facelift/i.test(g.n) && "makyajlı"]
+              .filter(Boolean)
+              .join(" "),
+          ),
           start: +years[0],
           end: +years[1] || (g.y.includes("-") ? Infinity : +years[0]),
           rows,
@@ -50,8 +55,11 @@ async function prepare() {
   return { groups, engines };
 }
 
-function find({ groups, engines }, query, limit) {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
+function find({ groups, engines }, query, limit, scope) {
+  const words = normalize(scope?.rest || query)
+    .split(/\s+/)
+    .filter(Boolean);
+  const allowed = scope && new Set(scope.ids);
   const rest = (terms, text) => terms.filter((t) => !text.includes(t));
   const results = [[], [], [], [], [], []];
   let count = 0;
@@ -60,19 +68,20 @@ function find({ groups, engines }, query, limit) {
     if (results[rank].length < limit) results[rank].push(data);
   }
   for (const b of groups) {
-    const bm = rest(words, b.text);
+    const bm = allowed ? words : rest(words, b.text);
     if (!bm.length) {
       add(b.text.split(" ")[0] === words.join(" ") ? 0 : 1, ["#/b/" + b.id]);
       continue;
     }
     for (const m of b.models) {
-      const mm = rest(bm, m.text);
+      const mm = allowed ? bm : rest(bm, m.text);
       if (!mm.length) {
         add(m.text === bm.join(" ") ? 0 : 2, [`#/b/${b.id}/m/${m.id}`]);
         continue;
       }
       if (query.length < 2) continue;
       for (const g of m.gens) {
+        if (allowed && !allowed.has(g.id)) continue;
         const gm = mm.filter(
           (t) => !g.text.includes(t) && !(+t >= g.start && +t <= g.end && /^(19|20)\d\d$/.test(t)),
         );
@@ -101,7 +110,8 @@ onmessage = async ({ data }) => {
   try {
     index ||= prepare();
     const ready = await index;
-    if (latest === data && data.query) postMessage({ ...data, ...find(ready, data.query, data.limit) });
+    if (latest === data && data.query)
+      postMessage({ ...data, ...find(ready, data.query, data.limit, data.scope) });
   } catch {
     index = null;
     if (latest === data && data.query) postMessage({ ...data, error: true });

@@ -410,6 +410,31 @@ main {
   padding-left: 3px;
   border-left: 1px solid var(--rule);
 }
+.nest .nest {
+  margin-left: 10px;
+}
+.nest .tree-row {
+  padding-right: 6px;
+}
+.nest .tree-row a {
+  gap: 6px;
+}
+.nest .tree-row > span {
+  width: 10px;
+}
+.nest .nest .nest .tree-row {
+  height: auto;
+  min-height: 38px;
+}
+.nest .nest .nest .tree-row a {
+  font-size: 12.5px;
+  line-height: 1.35;
+  padding: 7px 0;
+}
+.nest .nest .nest .tree-row a span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #info {
   border-top: 1px solid var(--rule);
   border-radius: 0;

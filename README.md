@@ -2,13 +2,15 @@
 
 [**Araç kataloğunu aç**](https://lokumisadog.github.io/otoarsiv/)
 
-OtoArşiv, marka ve modeller arasında klasörlerle gezebileceğiniz Türkçe bir araç kataloğudur. 390 marka, 4.667 model, 12.873 nesil ve 63.699 versiyon kaydı içerir.
+OtoArşiv, marka ve modeller arasında klasörlerle gezebileceğiniz Türkçe bir araç kataloğudur. 390 marka, 4.667 model, 12.873 kasa ve makyaj kaydı ile 63.546 versiyon kaydı içerir.
 
 ![OtoArşiv](site/img/catalog.png)
 
 ## Kullanım
 
-Marka → model → nesil → motor → şanzıman yolunu izleyerek teknik özelliklere ve varsa kronik sorun notlarına ulaşabilirsiniz. `Ctrl K`, `⌘ K` veya `/` ile genel aramayı açın. Örnek aramalar arasında [BMW F30](https://lokumisadog.github.io/otoarsiv/#/search/BMW%20F30), [Golf 1.6 TDI](https://lokumisadog.github.io/otoarsiv/#/search/Golf%201.6%20TDI) ve [B48A20H](https://lokumisadog.github.io/otoarsiv/#/search/B48A20H) var.
+Marka → model → nesil → kasa → motor → şanzıman yolunu izleyerek teknik özelliklere ve varsa kronik sorun notlarına ulaşabilirsiniz. `Ctrl K`, `⌘ K` veya `/` ile genel aramayı açın. Örnek aramalar arasında [BMW F30](https://lokumisadog.github.io/otoarsiv/#/search/BMW%20F30), [Golf 1.6 TDI](https://lokumisadog.github.io/otoarsiv/#/search/Golf%201.6%20TDI) ve [B48A20H](https://lokumisadog.github.io/otoarsiv/#/search/B48A20H) var.
+
+[Golf VII klasöründe](https://lokumisadog.github.io/otoarsiv/#/b/80/m/896/f/3936) üç ve beş kapılı hatchback, Variant, Alltrack ve Sportsvan seçeneklerini makyaj öncesi ve sonrası ayrı ayrı görebilirsiniz. “Golf 7” ve “Golf Mk7” aramaları da bu klasörü bulur. Tek bir kasaya sahip veya nesli ayırt edilemeyen kayıtlar doğrudan açılır.
 
 Açık klasör içinde filtreleme yapabilir, favorilerinize kayıt ekleyebilir ve üç versiyonu yan yana karşılaştırabilirsiniz. Favoriler, son gezilenler ve görünüm tercihleri tarayıcınızda saklanır.
 
@@ -30,6 +32,10 @@ python3 -m http.server 8040 --bind 127.0.0.1 --directory site
 ```
 
 Tarayıcıda [yerel kataloğu](http://127.0.0.1:8040/) açın. Site hazır JSON verilerini kullanır. Ham SQLite dosyaları depoya dahil edilmemiştir.
+
+## SQLite
+
+[Veri hazırlama ve örnek sorgular](SQLITE.md) dosyası yerel SQLite kataloğunu anlatır. Site ve SQLite üreticisi aynı nesil gruplama kurallarını kullanır. Kayıtları birleştirirken eski versiyon kimlikleri korunur.
 
 ## Güncelleme ve test
 

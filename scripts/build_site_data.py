@@ -152,7 +152,7 @@ def gen_code(label: str) -> str | None:
         return None
     parts = [p.strip() for p in m.group(1).split(",")]
     keep = [p for p in parts if p and not re.match(r"(?i)^(facelift|restyling|\d{4}|pre-facelift|update|phase)", p)
-            and not re.match(r"(?i)^facelift", p)]
+            and not re.match(r"(?i)^\d+[- ]?doors?$", p)]
     return ", ".join(keep) or None
 
 
@@ -180,13 +180,14 @@ def engine_name(title: str) -> str:
 # ------------------------------------------------------------------ autodata okuma
 
 def load_autodata():
-    c = sqlite3.connect(AD)
+    c = sqlite3.connect(AD.as_uri() + "?mode=ro", uri=True)
     pages = {}
     children = defaultdict(list)
     for url, kind, parent, ord_, meta, data, ok in c.execute("SELECT url, kind, parent, ord, meta, data, ok FROM pages"):
         pages[url] = {"kind": kind, "meta": json.loads(meta) if meta else {}, "data": json.loads(data) if data else None, "ok": ok, "ord": ord_}
         if parent:
             children[parent].append(url)
+    c.close()
     for k in children:
         children[k].sort(key=lambda u: pages[u]["ord"] or 0)
     return pages, children
@@ -224,6 +225,8 @@ def fuel_class(fuel: str | None) -> str:
     f = (fuel or "").lower()
     if "electricity" in f and "/" in f:
         return "hybrid"
+    if not f:
+        return "unknown"
     if f.startswith("electric"):
         return "electric"
     if "diesel" in f:
@@ -285,9 +288,9 @@ def gear_family(s: str):
 def gear_count(s: str):
     s = (s or "").lower()
     for k, v in GEAR_COUNT.items():
-        if k in norm(s):
+        if k in norm(s) and (not k.endswith("hp") or re.search(r"(?<!\d)" + k, s.replace(" ", ""))):
             return v
-    m = re.search(r"(?:eat|zf|at|dct|al)\s?(\d)\b|(\d+)\s*(?:ileri|vites|speed|gears?|-speed)|(\d)\s?hp\b", s)
+    m = re.search(r"(?:eat|zf|at|dct|al)\s?(\d)\b|(\d+)\s*(?:ileri|vites|speed|gears?|-speed)|(?<!\d)([689])\s?hp\b", s)
     if m:
         return int(next(x for x in m.groups() if x))
     if re.search(r"\bal4\b", s):
@@ -343,7 +346,7 @@ def mod_matches(info, mod) -> str | None:
     gear_ok = None
     if info["gear"]:
         gc = mod["gclass"]
-        gear_ok = (not gc or gc in info["gear"]) and gearbox_compatible(info["raw"], mod)
+        gear_ok = gc in info["gear"] and gearbox_compatible(info["raw"], mod)
     if eng_ok is False or gear_ok is False:
         return None
     if eng_ok and strong:
@@ -358,11 +361,14 @@ GEN_CODE_RE = re.compile(r"\b([A-Z]{1,3}\d{1,3}[A-Z]?|MK\s?\d|Mk\s?\d|[IVX]{1,4}
 
 def build_issue_index(brands_ad):
     """kronik DB'deki kayıtları autodata marka/model/nesil yapısına bağlar."""
-    k = sqlite3.connect(KR)
+    k = sqlite3.connect(KR.as_uri() + "?mode=ro", uri=True)
     k.row_factory = sqlite3.Row
     rows = k.execute("""
         SELECT ci.*, sv.episode_number AS ep FROM chronic_issues ci
         LEFT JOIN source_videos sv ON sv.id = ci.first_source_video_id""").fetchall()
+    counts = dict(k.execute("""SELECT chronic_issue_id, count(*) FROM (
+        SELECT DISTINCT chronic_issue_id,source_video_id,timestamp_seconds,timestamp_url,quote_summary
+        FROM chronic_issue_mentions) GROUP BY chronic_issue_id"""))
     profiles = k.execute("SELECT * FROM engine_transmission_profiles").fetchall()
     links = defaultdict(list)
     for r in k.execute("""SELECT n.profile_id, n.timestamp_url, sv.episode_number FROM engine_transmission_notes n
@@ -370,9 +376,10 @@ def build_issue_index(brands_ad):
         if len(links[r[0]]) < 6:
             links[r[0]].append([r[1], r[2]])
 
+    k.close()
     brand_by_norm = {}
     for b in brands_ad:
-        brand_by_norm[norm(b["n"])] = b
+        brand_by_norm.setdefault(norm(b["n"]), {"models": []})["models"].extend(b["models"])
     alias = {"mercedes": "mercedesbenz", "vw": "volkswagen", "citroen": "citroen", "landrover": "landrover", "mini": "mini",
              "alfa": "alfaromeo", "chevy": "chevrolet", "rangerover": "landrover", "dsautomobiles": "ds", "skoda": "skoda"}
 
@@ -414,6 +421,11 @@ def build_issue_index(brands_ad):
             gens = m["g"]
             mcodes = codes - {m["_norm"], m["_norm2"]}
             sel = [g for g in gens if g["c"] and mcodes & {norm(x) for x in re.split(r"[,/]", g["c"])}]
+            # Golf VII gibi nesil adlarını ayrı bir sözcük olarak eşleştir.
+            if not sel:
+                numerals = {x for x in mcodes if re.fullmatch(r"[ivx]+", x)}
+                if numerals:
+                    sel = [g for g in gens if numerals.intersection(g["n"].split("(")[0].lower().split())]
             scope = "gen"
             if not sel and ys:
                 lo, hi = min(ys), max(ys)
@@ -427,9 +439,9 @@ def build_issue_index(brands_ad):
             matched += [(m, g, scope) for g in sel]
         info = parse_powertrain_text(r["raw_engine_or_transmission"])
         issue = {
-            "title": r["title"], "desc": r["description"], "cat": r["category"], "sev": r["severity"],
+            "id": r["id"], "title": r["title"], "desc": r["description"], "cat": r["category"], "sev": r["severity"],
             "km": r["typical_mileage"], "cost": r["estimated_cost_note"], "fix": r["prevention_or_fix"],
-            "cnt": r["mention_count"] or 1, "url": r["first_timestamp_url"], "ep": r["ep"],
+            "cnt": counts.get(r["id"], 1), "url": r["first_timestamp_url"], "ep": r["ep"],
             "gy": r["raw_generation_or_years"], "et": r["raw_engine_or_transmission"],
         }
         stats["issue_matched"] += 1
@@ -462,11 +474,17 @@ def profile_matcher(p):
     if gears is None:
         m = re.search(r"(\d+)\s*(?:ileri|vites|speed|hp\b|g-)", name.lower())
         gears = int(m.group(1)) if m else None
-    return {"type": "transmission", "makers": makers, "gclass": gclass, "gears": gears, "name": name}
+    return {"type": "transmission", "makers": makers, "info": parse_powertrain_text(name), "gclass": gclass, "gears": gears, "name": name}
+
+
+def maker_matches(pm, brand_norm):
+    # Birkaç harflik marka adlarını başka üreticilerin adlarında arama (AC, DS vb.).
+    return any(mk == brand_norm or (len(brand_norm) >= 4 and mk.startswith(brand_norm))
+               or (mk == "mercedes" and brand_norm == "mercedesbenz") for mk in pm["makers"])
 
 
 def profile_fits(pm, mod, brand_norm) -> bool:
-    if pm["makers"] and not any(mk and (mk in brand_norm or brand_norm in mk) for mk in pm["makers"]):
+    if not maker_matches(pm, brand_norm):
         return False
     if pm["type"] == "engine":
         info = pm["info"]
@@ -484,6 +502,9 @@ def profile_fits(pm, mod, brand_norm) -> bool:
         if fam:
             return any(t in title.replace("-", "") or t in title for t in fam)
         return bool(info["fuel"]) and mod["fclass"] in info["fuel"]
+    # Motor içeren aktarma profillerini her şanzımana genelleme.
+    if (pm["info"]["disp"] or pm["info"]["fuel"]) and not mod_matches(pm["info"], mod):
+        return False
     if not pm["gclass"] or pm["gclass"] != mod["gclass"]:
         return False
     return gearbox_compatible(pm["name"], mod)
@@ -508,6 +529,9 @@ G_SEC_TR = {"ENGINE SPECS": "Motor", "PERFORMANCE SPECS": "Performans", "TRANSMI
             "FUEL ECONOMY (WLTP)": "Yakıt tüketimi (WLTP)", "POWER SYSTEM SPECS": "Elektrik sistemi"}
 G_FUEL = {"gasoline": "Benzin", "diesel": "Dizel", "electric": "Elektrik", "hybrid gasoline": "Benzin / elektrik",
           "hybrid diesel": "Dizel / elektrik", "plug-in hybrid": "Benzin / elektrik", "lpg": "Benzin / LPG"}
+G_FUEL.update({"petrol": "Benzin", "regular gasoline": "Benzin", "natural gas": "Doğal gaz",
+               "hybrid": "Hibrit", "mild hybrid": "Hafif hibrit", "mild hybrid diesel": "Dizel / hafif hibrit",
+               "plug-in hybrid": "Şarj edilebilir hibrit", "ethanol": "Etanol", "unknown": None})
 G_DRIVE = {"front wheel drive": "Önden çekiş", "rear wheel drive": "Arkadan itiş", "all wheel drive": "Dört çeker (4x4)",
            "four wheel drive": "Dört çeker (4x4)", "4x4": "Dört çeker (4x4)"}
 G_TRANS_TOKENS = re.compile(r"\s*\b(\d+\s?(?:AT|MT|DCT|AMT|DSG|A|M)|e-?CVT|CVT|AWD|FWD|RWD|4WD|4x4|xDrive|sDrive|4MOTION|quattro|4MATIC|ALL4|Automatic|Manual)\b", re.I)
@@ -523,15 +547,103 @@ def g_trans_label(t):
     return t.replace("automatic", "otomatik").replace("manual", "manuel").replace("Single speed", "Tek vitesli")
 
 
+# Birimi tam eşleştir. "mph" metreye, "lbs" litreye, "mpg" metreye dönüşmemeli.
+METRIC = {
+    "Top Speed": "km/h", "Unladen Weight": "kg", "Gross Weight Limit": "kg",
+    "Length": "mm", "Width": "mm", "Height": "mm", "Wheelbase": "mm", "Ground Clearance": "mm",
+    "Cargo Volume": "L", "Fuel capacity": "L", "Turning circle": "m", "Range": "km",
+    "City": "L/100km", "Highway": "L/100km", "Combined": "L/100km", "Displacement": "cm3",
+}
+
+
 def g_clean_val(key, v):
+    v = v.strip()
+    if key == "Fuel":
+        return G_FUEL.get(v.lower(), v) or "Belirtilmemiş"
+    if key == "Drive Type":
+        return G_DRIVE.get(v.lower(), v)
+    if key == "Gearbox":
+        return g_trans_label(v)
     if key == "Power":
         m = re.search(r"([\d.]+ HP @ [\d-]+ RPM)", v)
         return m.group(1).replace("HP", "bg").replace("RPM", "d/dk") if m else v
     if key == "Torque":
         m = re.search(r"([\d.]+ Nm(?: @ [\d-]+ RPM)?)", v)
         return m.group(1).replace("RPM", "d/dk") if m else v
-    m = re.match(r"^([\d.,]+ (?:mm|kg|l|L|km/h|s|cm3|l/100km|g/km|m))", v)
-    return m.group(1) if m and key not in ("Tire Size",) else v
+    unit = METRIC.get(key)
+    if unit:
+        match = re.search(r"(?:^|\()([\d.,]+(?:\s*[-–]\s*[\d.,]+)?)\s*" + re.escape(unit) + r"(?=\s|\)|$)", v, re.I)
+        if match:
+            number = re.sub(r"(?<=\d),(?=\d{3}\b)", "", match[1])
+            return number + " " + unit
+    return v
+
+
+def clean_sections(sections):
+    result = []
+    for sec, rows in sections:
+        clean = [[KEY_TR.get(k, k), tr_val(v.strip())] for k, v in rows
+                 if v.strip().casefold() not in {"", "log in to see.", "n/a"}]
+        if clean:
+            result.append([SEC_TR.get(sec, sec), clean])
+    return result
+
+
+# Bunlar veri kontrol eşikleri. Uç değerleri tahminle düzeltmek yerine incelemeye ayır.
+CHECK_RANGES = {
+    "Azami hız": (5, 550), "Uzunluk": (1500, 9000), "Genişlik": (750, 3500),
+    "Yükseklik": (700, 4000), "Dingil mesafesi": (1000, 6500), "Boş ağırlık": (200, 8000),
+    "Azami ağırlık": (200, 16000), "Motor hacmi": (40, 16000), "Tork": (1, 7000),
+}
+
+
+def check_specs(t, sections):
+    review = {}
+    start, end = years(t["y"])
+    if end and start > end:
+        review["reversed_years"] = t["y"]
+        t["y"] = ""
+    length = None
+    for sec, pairs in sections:
+        for pair in pairs:
+            key, val = pair
+            if "reversed_years" in review and key in ("Üretim başlangıcı", "Üretim sonu"):
+                pair[1] = "Kaynak tarihleri çelişkili"
+            if key not in CHECK_RANGES:
+                continue
+            number = re.match(r"^(\d+(?:\.\d+)?)\s", val)
+            if not number:
+                continue
+            x = float(number[1])
+            if key == "Uzunluk":
+                length = x
+            lo, hi = CHECK_RANGES[key]
+            if not lo <= x <= hi or (key == "Dingil mesafesi" and length and length >= 1500 and x > length):
+                review[key] = val
+                pair[1] = "Kaynak değeri doğrulanamadı"
+    if review:
+        t["review"] = review
+
+
+def remove_duplicates(payload, totals):
+    # Yalnız aynı kasa ve motorda tüm görünen teknik alanları eşit kayıtlar.
+    # Kaynak kimlikleri bırakılır, eski adresler geçerliliğini korur.
+    for e in payload["engines"]:
+        seen, ts, raw = {}, [], []
+        for t, m in zip(e["t"], e["_raw"], strict=True):
+            key = (t["n"], t["d"], t["y"], t["title"], str(payload["specs"][t["id"]]))
+            if key in seen:
+                seen[key].setdefault("aliases", []).append(t["id"])
+                if "source_id" in t:
+                    seen[key].setdefault("alias_sources", []).append(t["source_id"])
+                del payload["specs"][t["id"]]
+                totals["merged_versions"] += 1
+                continue
+            seen[key] = t
+            check_specs(t, payload["specs"][t["id"]])
+            ts.append(t)
+            raw.append(m)
+        e["t"], e["_raw"] = ts, raw
 
 
 def merge_gor3a(brands_ad, gen_payload, totals):
@@ -544,6 +656,8 @@ def merge_gor3a(brands_ad, gen_payload, totals):
         next_id[k] += 1
         return next_id[k]
 
+    # SQLite kimlikleri, tam kaynak dizisinden gelir. Filtreler kimlikleri kaydırmaz.
+    source_id = 0
     for f in sorted(GOR3A.glob("*.json")):
         if f.name == "all.json":
             continue
@@ -571,6 +685,8 @@ def merge_gor3a(brands_ad, gen_payload, totals):
                 existing_y0 = [g["_y0"] for g in mout["g"] if g["_y0"]]
                 added = 0
                 for ge in mo.get("generations", []):
+                    offset = source_id
+                    source_id += len(ge.get("engines") or [])
                     gname = ge["name"]
                     if NON_PASS_NAME.search(gname) or NON_PASS_NAME.search(ge.get("bodyType") or ""):
                         continue
@@ -581,7 +697,7 @@ def merge_gor3a(brands_ad, gen_payload, totals):
                         continue
                     gid = nid("g")
                     engines, specs = {}, {}
-                    for en in ge["engines"]:
+                    for original_id, en in enumerate(ge["engines"], offset+1):
                         modid = nid("mod")
                         label = en["label"]
                         ename = re.sub(r"\s{2,}", " ", G_TRANS_TOKENS.sub("", label)).strip()
@@ -590,7 +706,7 @@ def merge_gor3a(brands_ad, gen_payload, totals):
                         e = engines.setdefault((ename.lower(), fuel), {"n": ename, "code": None, "fuel": fuel,
                                                                        "hp": int(en["powerHp"]) if en.get("powerHp") else None, "t": [], "_raw": []})
                         drive = G_DRIVE.get((en.get("drivetrain") or "").lower(), en.get("drivetrain"))
-                        e["t"].append({"id": modid, "n": g_trans_label(en.get("transmission")), "d": drive,
+                        e["t"].append({"id": modid, "source_id": original_id, "n": g_trans_label(en.get("transmission")), "d": drive,
                                        "y": f"{y0 or ''} - {y1 or ''}".strip(), "title": label})
                         tr = (en.get("transmission") or "").lower()
                         e["_raw"].append({"id": modid, "title": label, "code": "", "hp": en.get("powerHp"),
@@ -639,6 +755,8 @@ def merge_gor3a(brands_ad, gen_payload, totals):
 
 def main():
     pages, children = load_autodata()
+    if not pages or not KR.is_file():
+        raise RuntimeError("Kaynak veriler bulunamadı")
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "brand").mkdir(parents=True)
@@ -677,7 +795,10 @@ def main():
                     modid = pid(modurl)
                     title = mdp["meta"]["title"]
                     code = (sm.get("Engine Model/Code") or "").strip()
-                    hp = num(sm.get("Power"), r"(\d+)\s*Hp")
+                    hp = num(sm.get("System power"), r"(\d+)\s*Hp") or num(sm.get("Power"), r"(\d+)\s*Hp")
+                    # Hibritte içten yanmalı motor gücünü toplam sistem gücü diye gösterme.
+                    if not sm.get("System power") and re.search("Hybrid|Electric Vehicle", sm.get("Powertrain Architecture", ""), re.I):
+                        hp = num(title, r"\((\d+)\s*Hp\)") or hp
                     fuel = sm.get("Fuel Type")
                     disp_cc = num(sm.get("Engine displacement"), r"(\d+)\s*cm")
                     gb = sm.get("Number of gears and type of gearbox")
@@ -692,7 +813,7 @@ def main():
                     e["_raw"].append({"id": modid, "title": title, "code": code, "hp": hp,
                                       "disp": round(disp_cc / 1000, 1) if disp_cc else None, "fclass": fuel_class(fuel),
                                       "gclass": gearbox_class(gb, title), "drive": sm.get("Drive wheel"), "gtext": f"{gb or ''} {title}", "gears": int(num(gb, r"(\d+)\s*gears") or 0) or None})
-                    specs[modid] = [[SEC_TR.get(s, s), [[KEY_TR.get(k, k), tr_val(v)] for k, v in rows]] for s, rows in mdp["data"]["sections"]]
+                    specs[modid] = clean_sections(mdp["data"]["sections"])
                 if not engines:
                     continue
                 if not any(is_passenger(bt) for bt in body_types):
@@ -725,14 +846,18 @@ def main():
     per_gen, profiles, plinks, stats = build_issue_index(brands_ad)
     pms = [(p, profile_matcher(p)) for p in profiles]
 
+    by_maker = {}
     # nesil dosyaları
     for gid, P in gen_payload.items():
         bnorm = norm(P["brand"]["n"])
+        remove_duplicates(P, totals)
+        if bnorm not in by_maker:
+            by_maker[bnorm] = [(p,pm) for p,pm in pms if maker_matches(pm,bnorm)]
         all_mods = [m for e in P["engines"] for m in e["_raw"]]
         issues_out = []
         seen = set()
         for issue, scope, info in per_gen.get(gid, []):
-            k = (issue["title"], issue["desc"][:60])
+            k = issue["id"]
             if k in seen:
                 continue
             seen.add(k)
@@ -748,10 +873,10 @@ def main():
             mods = None if len(hits) == len(all_mods) else sorted(hits)
             issues_out.append({**issue, "scope": sc, "mods": mods})
         notes_out = []
-        for p, pm in pms:
+        for p, pm in by_maker[bnorm]:
             ids = [m["id"] for m in all_mods if profile_fits(pm, m, bnorm)]
             if ids:
-                notes_out.append({"name": p["name"], "type": p["component_type"], "rel": p["reliability_rating"],
+                notes_out.append({"id": p["id"], "name": p["name"], "type": p["component_type"], "rel": p["reliability_rating"],
                                   "summary": p["summary"], "issues": p["known_issues_summary"], "cnt": p["mention_count"],
                                   "links": plinks.get(p["id"], []), "mods": None if len(ids) == len(all_mods) else ids})
         notes_out.sort(key=lambda n: -n["cnt"])
@@ -770,6 +895,7 @@ def main():
     brands_index = []
     for b in brands_ad:
         for m in b["models"]:
+            m["total"] = sum(len(e["t"]) for g in m["g"] for e in gen_payload[g["id"]]["engines"])
             for k in ("_norm", "_norm2"):
                 m.pop(k, None)
             for g in m["g"]:

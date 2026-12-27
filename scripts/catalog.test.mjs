@@ -1,3 +1,4 @@
+import { groupGenerations } from "../site/families.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -54,4 +55,55 @@ test("Genel arama marka, model, nesil, motor ve şanzımanı bulur", async () =>
   assert.equal(detail.engines[i].t[j].id, row[3][j][0]);
   assert.match(row[3][j][1], /otomatik/);
   assert.equal((await search("zzyyxxw99")).length, 0);
+});
+
+test("Nesil klasörleri her kasa kaydını bir kez içerir ve eski bağlantı kimliklerini korur", () => {
+  const ids = new Set();
+  for (const b of catalog.brands) {
+    for (const m of b.models) {
+      const grouped = groupGenerations(b, m);
+      assert.deepEqual(
+        grouped.flatMap((f) => f.variants.map((v) => v.id)).sort(),
+        m.g.map((g) => g.id).sort(),
+      );
+      for (const f of grouped) {
+        assert(!ids.has(f.id));
+        ids.add(f.id);
+        assert.equal(f.id, Math.min(...f.variants.map((g) => g.id)));
+        assert(f.n);
+      }
+    }
+  }
+});
+
+test("Golf VII ve Golf VIII farklı nesillerde listelenir", () => {
+  const b = catalog.brands.find((b) => b.n === "Volkswagen");
+  const m = b.models.find((m) => m.n === "Golf");
+  const families = groupGenerations(b, m);
+  const seven = families.find((f) => f.n === "Golf VII");
+  assert.equal(seven.id, 3936);
+  assert.equal(seven.y, "2012 - 2021");
+  assert.equal(seven.variants.length, 10);
+  for (const name of ["Variant", "Alltrack", "Sportsvan", "3-door", "5-door"]) {
+    assert.equal(seven.variants.filter((g) => g.n.includes(name)).length, 2);
+  }
+  assert(seven.variants.every((g) => /^Golf VII\b/.test(g.n)));
+  assert.equal(families.find((f) => f.n === "Golf VIII").variants.length, 5);
+});
+
+test("Araç özelliklerinde mph ve lbs kısaltmaları metre ve litreye dönüşmez", () => {
+  const record = JSON.parse(read("data/gen/9000119.json"));
+  const specs = Object.fromEntries(record.specs["90000209"].flatMap(([, rows]) => rows));
+  assert.equal(specs["Azami hız"], "172 km/s");
+  assert.equal(specs["Boş ağırlık"], "1080 kg");
+  assert.equal(specs["Karma tüketim"], "10.4 L/100km");
+  assert.equal(specs["Uzunluk"], "4623 mm");
+});
+
+test("Tekilleştirme, kaynak kontrolü ve hibrit güç alanı", () => {
+  const gen = (id) => JSON.parse(read("data/gen/" + id + ".json"));
+  assert(gen(3733).engines[4].t.find((t) => t.id === 16579).aliases.includes(16580));
+  assert.equal(gen(5712).engines[0].hp, 600);
+  assert.equal(gen(365).engines.flatMap((e) => e.t).find((t) => t.id === 1280).review.reversed_years, "2001 - 2000");
+  assert(!JSON.stringify(gen(5712).specs).includes("Log in to see."));
 });
