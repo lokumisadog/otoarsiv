@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Araç Kataloğu · OtoArşiv</title>
+    <link rel="icon" href="img/oto.svg" />
+    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark";
+    </script>
+    <script defer src="icons.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button class="square mobile" id="menu" aria-label="Menü" data-icon="menu"></button>
+      <a href="#/" class="wordmark" aria-label="OtoArşiv ana sayfa"
+        ><img src="img/oto.svg" alt="" /><span>Oto<b>Arşiv</b></span></a
+      >
+      <div class="tools">
+        <div class="arrows">
+          <button class="square" id="back" title="Geri" aria-label="Geri" data-icon="back"></button>
+          <button class="square" id="forward" title="İleri" aria-label="İleri" data-icon="forward"></button>
+          <button
+            class="square"
+            id="up"
+            title="Üst klasör (Backspace)"
+            aria-label="Üst klasör"
+            data-icon="up"
+          ></button>
+        </div>
+        <div class="search">
+          <span data-icon="search"></span>
+          <input
+            type="search"
+            id="search"
+            aria-label="Araç ara"
+            placeholder="Marka, model veya motor kodu ara..."
+            autocomplete="off"
+          />
+          <kbd>Ctrl K</kbd
+          ><button id="clear" class="square" data-icon="close" aria-label="Aramayı temizle" hidden></button>
+        </div>
+        <a class="compare" href="#/compare" title="Karşılaştır" aria-label="Karşılaştır"
+          ><i data-icon="compare"></i><span>Karşılaştır</span><b id="compare-count" hidden></b
+        ></a>
+        <button class="square" id="theme" title="Koyu tema" aria-label="Koyu tema" data-icon="moon"></button>
+      </div>
+    </header>
+    <button id="scrim" aria-label="Menüyü kapat"></button>
+    <aside>
+      <nav aria-label="Hızlı erişim">
+        <h2>Hızlı erişim</h2>
+        <a href="#/" id="home"><i data-icon="grid"></i>Araç Kataloğu</a>
+        <a href="#/favorites" id="favorites"><i data-icon="star"></i>Favorilerim<small></small></a>
+        <a href="#/recent" id="recent"><i data-icon="history"></i>Son Gezilenler</a>
+      </nav>
+      <div class="tree-heading">
+        <h2>Markalar</h2>
+        <button
+          id="find-brand"
+          class="square"
+          data-icon="search"
+          aria-label="Markalarda ara"
+          title="Markalarda ara"
+        ></button>
+      </div>
+      <input id="brand-query" type="search" aria-label="Marka adı" placeholder="Marka ara..." hidden />
+      <nav id="tree" aria-label="Marka klasörleri"></nav>
+      <button id="info"><i data-icon="info"></i>Veri kaynakları</button>
+    </aside>
+    <main tabindex="-1">
+      <div class="wrap">
+        <nav id="crumbs" aria-label="Konum"></nav>
+        <section id="hero" hidden>
+          <div>
+            <h1>Araç Kataloğu</h1>
+            <div id="stats"></div>
+          </div>
+        </section>
+        <div id="heading"></div>
+        <label class="search" id="local" hidden>
+          <span data-icon="search"></span>
+          <input
+            id="filter"
+            type="search"
+            placeholder="Bu klasörde ara..."
+            aria-label="Bu klasörde ara"
+            autocomplete="off"
+          />
+        </label>
+        <div id="alpha"></div>
+        <section id="content"><p class="empty">Katalog yükleniyor…</p></section>
+      </div>
+    </main>
+    <dialog>
+      <button class="square" id="close-dialog" data-icon="close" aria-label="Kapat"></button>
+      <h2>Veri kaynakları</h2>
+      <p>
+        Araç kataloğu, teknik özellikler ve araç görselleri için
+        <a href="https://www.auto-data.net/tr/" target="_blank" rel="noopener">Auto-Data.net</a>’ten
+        yararlanıldı.
+      </p>
+      <p>
+        Ek model, nesil ve motor verileri
+        <a href="https://github.com/gor3a/vehicle-makes-models" target="_blank" rel="noopener">gor3a/vehicle-makes-models</a>
+        projesinden alındı. Bu verilerin ana kaynağı
+        <a href="https://www.autoevolution.com/" target="_blank" rel="noopener">autoevolution.com</a>’dur.
+        Kayıtlar Türkçeye uyarlandı ve katalogla eşleştirildi.
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>
+        kapsamındaki uyarlanmış veriler
+        <a href="https://github.com/lokumisadog/otoarsiv/tree/main/site/data" target="_blank" rel="noopener">GitHub’da</a>
+        bulunabilir.
+      </p>
+      <p>
+        Kronik sorunlar ile motor ve şanzıman notları #sahibinden yayın arşivine dayanır. Kayıtlar model,
+        nesil ve versiyona göre eşleştirilmiştir.
+      </p>
+      <p>Favorileriniz, son gezilen klasörler ve karşılaştırma listeniz bu tarayıcıda saklanır.</p>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
