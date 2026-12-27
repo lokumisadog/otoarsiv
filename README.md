@@ -18,6 +18,8 @@ Açık klasör içinde filtreleme yapabilir, favorilerinize kayıt ekleyebilir v
 
 OtoArşiv’deki kronik sorunlar ile motor ve şanzıman notlarını derlerken yararlandığım **#sahibinden** yayınları için [And Çetin’e](https://www.youtube.com/@andmcetin) teşekkür ederim. Araç araştırırken [And Çetin’in kendi sitesini de kullanmanızı öneririm](https://andcetin.com/#home).
 
+Her kronik sorun için **kaynak yayın kaydına bağlantı ve sorunun konuşulduğu anın zaman damgası** yer alır. **Yayında izle** bağlantısına tıklayarak doğrudan o ana gidebilirsiniz.
+
 Bu notlar yayınlarda paylaşılan değerlendirmeleri yansıtır. Bir araç için kayıt bulunmaması, o aracın sorunsuz olduğu anlamına gelmez.
 
 - [Auto-Data.net](https://www.auto-data.net/tr/) araç kataloğunun, teknik özelliklerin, marka logolarının ve araç fotoğraflarının ana kaynağıdır.
