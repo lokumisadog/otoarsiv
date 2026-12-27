@@ -16,9 +16,12 @@ Açık klasör içinde filtreleme yapabilir, favorilerinize kayıt ekleyebilir v
 
 ## Kaynaklar ve teşekkürler
 
+OtoArşiv’deki kronik sorunlar ile motor ve şanzıman notlarını derlerken yararlandığım **#sahibinden** yayınları için [And Çetin’e](https://www.youtube.com/@andmcetin) teşekkür ederim. Araç araştırırken [And Çetin’in kendi sitesini de kullanmanızı öneririm](https://andcetin.com/#home).
+
+Bu notlar yayınlarda paylaşılan değerlendirmeleri yansıtır. Bir araç için kayıt bulunmaması, o aracın sorunsuz olduğu anlamına gelmez.
+
 - [Auto-Data.net](https://www.auto-data.net/tr/) araç kataloğunun, teknik özelliklerin, marka logolarının ve araç fotoğraflarının ana kaynağıdır.
 - [gor3a/vehicle-makes-models](https://github.com/gor3a/vehicle-makes-models) ek marka, model, nesil ve motor kayıtlarını sağladı. Projenin ana veri kaynağı [autoevolution.com](https://www.autoevolution.com/). OtoArşiv’de bu kayıtlar filtrelendi, alanlar Türkçeye uyarlandı ve diğer katalog kayıtlarıyla eşleştirildi.
-- Kronik sorunlar ve motor ile şanzıman notları #sahibinden yayın arşivinden derlendi. Bunlar yayınlarda aktarılan değerlendirmelerdir. Kayıt bulunmaması aracın sorunsuz olduğu anlamına gelmez.
 - [Inter](site/fonts/LICENSE) yazı tipi SIL Open Font License 1.1 kapsamındadır. Başlık görseli ImageGen ile üretildi.
 
 [vehicle-makes-models veri lisansı](licenses/vehicle-makes-models-LICENSE-DATA) uyarınca bu kaynaktan uyarlanan veriler [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) ile sunulmaktadır. Bu kayıtlar [katalog verileri](site/data) içinde yer alır. Nesil dosyalarında `src` alanı `gor3a` olan kayıtlar bu kaynaktan gelir. [Kullanılan veri sürümüne](https://github.com/gor3a/vehicle-makes-models/tree/ad1d97654d7ac50b393bfeafad3b8b21f5f15657) ve [dönüştürme koduna](scripts/build_site_data.py) erişebilirsiniz. Diğer kaynakların verileri, logolar ve fotoğraflar kendi hak sahiplerine aittir.
